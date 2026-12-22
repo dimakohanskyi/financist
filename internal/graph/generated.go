@@ -150,6 +150,41 @@ type ComplexityRoot struct {
 		TransactionCount func(childComplexity int) int
 	}
 
+	CryptoCoin struct {
+		CoingeckoID func(childComplexity int) int
+		ID          func(childComplexity int) int
+		PriceAt     func(childComplexity int) int
+		PriceUsd    func(childComplexity int) int
+		Symbol      func(childComplexity int) int
+	}
+
+	CryptoEntry struct {
+		AccountID    func(childComplexity int) int
+		AlreadyOwned func(childComplexity int) int
+		Amount       func(childComplexity int) int
+		Coin         func(childComplexity int) int
+		Date         func(childComplexity int) int
+		ID           func(childComplexity int) int
+		Note         func(childComplexity int) int
+		Quantity     func(childComplexity int) int
+		Side         func(childComplexity int) int
+		TotalUsd     func(childComplexity int) int
+	}
+
+	CryptoHolding struct {
+		AccountID func(childComplexity int) int
+		Coin      func(childComplexity int) int
+		Invested  func(childComplexity int) int
+		Quantity  func(childComplexity int) int
+		Realized  func(childComplexity int) int
+		Value     func(childComplexity int) int
+	}
+
+	CryptoPortfolio struct {
+		ByAccount func(childComplexity int) int
+		ByCoin    func(childComplexity int) int
+	}
+
 	Dashboard struct {
 		DailySpending      func(childComplexity int) int
 		Income             func(childComplexity int) int
@@ -197,6 +232,7 @@ type ComplexityRoot struct {
 
 	Mutation struct {
 		AddAssetValuation          func(childComplexity int, assetID string, value int, asOfDate *time.Time) int
+		AddCryptoEntry             func(childComplexity int, input model.CryptoEntryInput) int
 		AddGoalContribution        func(childComplexity int, goalID string, amount int, date time.Time, note *string) int
 		BulkCreateTransactions     func(childComplexity int, inputs []*model.CreateTransactionInput) int
 		CreateAccount              func(childComplexity int, input model.CreateAccountInput) int
@@ -211,16 +247,20 @@ type ComplexityRoot struct {
 		DeleteAsset                func(childComplexity int, id string) int
 		DeleteBudget               func(childComplexity int, id string) int
 		DeleteCategory             func(childComplexity int, id string) int
+		DeleteCryptoEntry          func(childComplexity int, id string) int
 		DeleteGoal                 func(childComplexity int, id string) int
 		DeleteRecurringTransaction func(childComplexity int, id string) int
 		DeleteTag                  func(childComplexity int, id string) int
 		DeleteTransaction          func(childComplexity int, id string) int
 		PostRecurringTransaction   func(childComplexity int, id string) int
+		RefreshCryptoPrices        func(childComplexity int) int
 		RefreshFxRates             func(childComplexity int) int
+		SetCryptoPrice             func(childComplexity int, coinID string, priceUsd float64) int
 		UpdateAccount              func(childComplexity int, id string, input model.UpdateAccountInput) int
 		UpdateAsset                func(childComplexity int, id string, input model.UpdateAssetInput) int
 		UpdateBudget               func(childComplexity int, id string, monthlyLimit int) int
 		UpdateCategory             func(childComplexity int, id string, input model.UpdateCategoryInput) int
+		UpdateCryptoEntry          func(childComplexity int, id string, input model.CryptoEntryInput) int
 		UpdateGoal                 func(childComplexity int, id string, input model.UpdateGoalInput) int
 		UpdateRecurringTransaction func(childComplexity int, id string, input model.UpdateRecurringTransactionInput) int
 		UpdateSettings             func(childComplexity int, input model.UpdateSettingsInput) int
@@ -264,6 +304,9 @@ type ComplexityRoot struct {
 		Category              func(childComplexity int, id string) int
 		CategoryRanking       func(childComplexity int, kind model.CategoryKind, from *time.Time, to *time.Time) int
 		CategorySpending      func(childComplexity int, categoryID string, from *time.Time, to *time.Time) int
+		CryptoCoins           func(childComplexity int) int
+		CryptoEntries         func(childComplexity int) int
+		CryptoPortfolio       func(childComplexity int) int
 		Dashboard             func(childComplexity int, year *int32, month *int32, accountID *string) int
 		FxStatus              func(childComplexity int) int
 		Goals                 func(childComplexity int) int
@@ -380,6 +423,11 @@ type MutationResolver interface {
 	CreateCategory(ctx context.Context, input model.CreateCategoryInput) (*model.Category, error)
 	UpdateCategory(ctx context.Context, id string, input model.UpdateCategoryInput) (*model.Category, error)
 	DeleteCategory(ctx context.Context, id string) (bool, error)
+	AddCryptoEntry(ctx context.Context, input model.CryptoEntryInput) (*model.CryptoEntry, error)
+	UpdateCryptoEntry(ctx context.Context, id string, input model.CryptoEntryInput) (*model.CryptoEntry, error)
+	DeleteCryptoEntry(ctx context.Context, id string) (bool, error)
+	SetCryptoPrice(ctx context.Context, coinID string, priceUsd float64) (*model.CryptoCoin, error)
+	RefreshCryptoPrices(ctx context.Context) (bool, error)
 	RefreshFxRates(ctx context.Context) (*model.FxStatus, error)
 	CreateGoal(ctx context.Context, input model.CreateGoalInput) (*model.Goal, error)
 	UpdateGoal(ctx context.Context, id string, input model.UpdateGoalInput) (*model.Goal, error)
@@ -407,6 +455,9 @@ type QueryResolver interface {
 	BudgetStatus(ctx context.Context, year *int32, month *int32) ([]*model.BudgetStatus, error)
 	Category(ctx context.Context, id string) (*model.Category, error)
 	Categories(ctx context.Context, kind *model.CategoryKind) ([]*model.Category, error)
+	CryptoEntries(ctx context.Context) ([]*model.CryptoEntry, error)
+	CryptoCoins(ctx context.Context) ([]*model.CryptoCoin, error)
+	CryptoPortfolio(ctx context.Context) (*model.CryptoPortfolio, error)
 	FxStatus(ctx context.Context) (*model.FxStatus, error)
 	Goals(ctx context.Context) ([]*model.Goal, error)
 	RecurringTransactions(ctx context.Context) ([]*model.RecurringTransaction, error)
@@ -880,6 +931,148 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.CategorySpending.TransactionCount(childComplexity), true
 
+	case "CryptoCoin.coingeckoId":
+		if e.ComplexityRoot.CryptoCoin.CoingeckoID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoCoin.CoingeckoID(childComplexity), true
+	case "CryptoCoin.id":
+		if e.ComplexityRoot.CryptoCoin.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoCoin.ID(childComplexity), true
+	case "CryptoCoin.priceAt":
+		if e.ComplexityRoot.CryptoCoin.PriceAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoCoin.PriceAt(childComplexity), true
+	case "CryptoCoin.priceUsd":
+		if e.ComplexityRoot.CryptoCoin.PriceUsd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoCoin.PriceUsd(childComplexity), true
+	case "CryptoCoin.symbol":
+		if e.ComplexityRoot.CryptoCoin.Symbol == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoCoin.Symbol(childComplexity), true
+
+	case "CryptoEntry.accountId":
+		if e.ComplexityRoot.CryptoEntry.AccountID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoEntry.AccountID(childComplexity), true
+	case "CryptoEntry.alreadyOwned":
+		if e.ComplexityRoot.CryptoEntry.AlreadyOwned == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoEntry.AlreadyOwned(childComplexity), true
+	case "CryptoEntry.amount":
+		if e.ComplexityRoot.CryptoEntry.Amount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoEntry.Amount(childComplexity), true
+	case "CryptoEntry.coin":
+		if e.ComplexityRoot.CryptoEntry.Coin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoEntry.Coin(childComplexity), true
+	case "CryptoEntry.date":
+		if e.ComplexityRoot.CryptoEntry.Date == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoEntry.Date(childComplexity), true
+	case "CryptoEntry.id":
+		if e.ComplexityRoot.CryptoEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoEntry.ID(childComplexity), true
+	case "CryptoEntry.note":
+		if e.ComplexityRoot.CryptoEntry.Note == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoEntry.Note(childComplexity), true
+	case "CryptoEntry.quantity":
+		if e.ComplexityRoot.CryptoEntry.Quantity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoEntry.Quantity(childComplexity), true
+	case "CryptoEntry.side":
+		if e.ComplexityRoot.CryptoEntry.Side == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoEntry.Side(childComplexity), true
+	case "CryptoEntry.totalUsd":
+		if e.ComplexityRoot.CryptoEntry.TotalUsd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoEntry.TotalUsd(childComplexity), true
+
+	case "CryptoHolding.accountId":
+		if e.ComplexityRoot.CryptoHolding.AccountID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoHolding.AccountID(childComplexity), true
+	case "CryptoHolding.coin":
+		if e.ComplexityRoot.CryptoHolding.Coin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoHolding.Coin(childComplexity), true
+	case "CryptoHolding.invested":
+		if e.ComplexityRoot.CryptoHolding.Invested == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoHolding.Invested(childComplexity), true
+	case "CryptoHolding.quantity":
+		if e.ComplexityRoot.CryptoHolding.Quantity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoHolding.Quantity(childComplexity), true
+	case "CryptoHolding.realized":
+		if e.ComplexityRoot.CryptoHolding.Realized == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoHolding.Realized(childComplexity), true
+	case "CryptoHolding.value":
+		if e.ComplexityRoot.CryptoHolding.Value == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoHolding.Value(childComplexity), true
+
+	case "CryptoPortfolio.byAccount":
+		if e.ComplexityRoot.CryptoPortfolio.ByAccount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoPortfolio.ByAccount(childComplexity), true
+	case "CryptoPortfolio.byCoin":
+		if e.ComplexityRoot.CryptoPortfolio.ByCoin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CryptoPortfolio.ByCoin(childComplexity), true
+
 	case "Dashboard.dailySpending":
 		if e.ComplexityRoot.Dashboard.DailySpending == nil {
 			break
@@ -1059,6 +1252,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AddAssetValuation(childComplexity, args["assetId"].(string), args["value"].(int), args["asOfDate"].(*time.Time)), true
+	case "Mutation.addCryptoEntry":
+		if e.ComplexityRoot.Mutation.AddCryptoEntry == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_addCryptoEntry_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AddCryptoEntry(childComplexity, args["input"].(model.CryptoEntryInput)), true
 	case "Mutation.addGoalContribution":
 		if e.ComplexityRoot.Mutation.AddGoalContribution == nil {
 			break
@@ -1213,6 +1417,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteCategory(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteCryptoEntry":
+		if e.ComplexityRoot.Mutation.DeleteCryptoEntry == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteCryptoEntry_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteCryptoEntry(childComplexity, args["id"].(string)), true
 	case "Mutation.deleteGoal":
 		if e.ComplexityRoot.Mutation.DeleteGoal == nil {
 			break
@@ -1268,12 +1483,29 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PostRecurringTransaction(childComplexity, args["id"].(string)), true
+	case "Mutation.refreshCryptoPrices":
+		if e.ComplexityRoot.Mutation.RefreshCryptoPrices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mutation.RefreshCryptoPrices(childComplexity), true
 	case "Mutation.refreshFxRates":
 		if e.ComplexityRoot.Mutation.RefreshFxRates == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Mutation.RefreshFxRates(childComplexity), true
+	case "Mutation.setCryptoPrice":
+		if e.ComplexityRoot.Mutation.SetCryptoPrice == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setCryptoPrice_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetCryptoPrice(childComplexity, args["coinId"].(string), args["priceUsd"].(float64)), true
 	case "Mutation.updateAccount":
 		if e.ComplexityRoot.Mutation.UpdateAccount == nil {
 			break
@@ -1318,6 +1550,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateCategory(childComplexity, args["id"].(string), args["input"].(model.UpdateCategoryInput)), true
+	case "Mutation.updateCryptoEntry":
+		if e.ComplexityRoot.Mutation.UpdateCryptoEntry == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateCryptoEntry_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateCryptoEntry(childComplexity, args["id"].(string), args["input"].(model.CryptoEntryInput)), true
 	case "Mutation.updateGoal":
 		if e.ComplexityRoot.Mutation.UpdateGoal == nil {
 			break
@@ -1573,6 +1816,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.CategorySpending(childComplexity, args["categoryId"].(string), args["from"].(*time.Time), args["to"].(*time.Time)), true
+	case "Query.cryptoCoins":
+		if e.ComplexityRoot.Query.CryptoCoins == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.CryptoCoins(childComplexity), true
+	case "Query.cryptoEntries":
+		if e.ComplexityRoot.Query.CryptoEntries == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.CryptoEntries(childComplexity), true
+	case "Query.cryptoPortfolio":
+		if e.ComplexityRoot.Query.CryptoPortfolio == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.CryptoPortfolio(childComplexity), true
 	case "Query.dashboard":
 		if e.ComplexityRoot.Query.Dashboard == nil {
 			break
@@ -1970,6 +2231,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputCreateGoalInput,
 		ec.unmarshalInputCreateRecurringTransactionInput,
 		ec.unmarshalInputCreateTransactionInput,
+		ec.unmarshalInputCryptoEntryInput,
 		ec.unmarshalInputTransactionSplitInput,
 		ec.unmarshalInputUpdateAccountInput,
 		ec.unmarshalInputUpdateAssetInput,
@@ -2052,7 +2314,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "account/account.graphqls" "asset/asset.graphqls" "budget/budget.graphqls" "category/category.graphqls" "fx/fx.graphqls" "goal/goal.graphqls" "recurring/recurring.graphqls" "report/report.graphqls" "settings/settings.graphqls" "tag/tag.graphqls" "transaction/transaction.graphqls"
+//go:embed "schema.graphqls" "account/account.graphqls" "asset/asset.graphqls" "budget/budget.graphqls" "category/category.graphqls" "crypto/crypto.graphqls" "fx/fx.graphqls" "goal/goal.graphqls" "recurring/recurring.graphqls" "report/report.graphqls" "settings/settings.graphqls" "tag/tag.graphqls" "transaction/transaction.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -2069,6 +2331,7 @@ var sources = []*ast.Source{
 	{Name: "asset/asset.graphqls", Input: sourceData("asset/asset.graphqls"), BuiltIn: false},
 	{Name: "budget/budget.graphqls", Input: sourceData("budget/budget.graphqls"), BuiltIn: false},
 	{Name: "category/category.graphqls", Input: sourceData("category/category.graphqls"), BuiltIn: false},
+	{Name: "crypto/crypto.graphqls", Input: sourceData("crypto/crypto.graphqls"), BuiltIn: false},
 	{Name: "fx/fx.graphqls", Input: sourceData("fx/fx.graphqls"), BuiltIn: false},
 	{Name: "goal/goal.graphqls", Input: sourceData("goal/goal.graphqls"), BuiltIn: false},
 	{Name: "recurring/recurring.graphqls", Input: sourceData("recurring/recurring.graphqls"), BuiltIn: false},
@@ -2295,6 +2558,76 @@ func (ec *executionContext) childFields_CategorySpending(ctx context.Context, fi
 		return ec.fieldContext_CategorySpending_months(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CategorySpending", field.Name)
+}
+
+func (ec *executionContext) childFields_CryptoCoin(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_CryptoCoin_id(ctx, field)
+	case "symbol":
+		return ec.fieldContext_CryptoCoin_symbol(ctx, field)
+	case "coingeckoId":
+		return ec.fieldContext_CryptoCoin_coingeckoId(ctx, field)
+	case "priceUsd":
+		return ec.fieldContext_CryptoCoin_priceUsd(ctx, field)
+	case "priceAt":
+		return ec.fieldContext_CryptoCoin_priceAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CryptoCoin", field.Name)
+}
+
+func (ec *executionContext) childFields_CryptoEntry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_CryptoEntry_id(ctx, field)
+	case "coin":
+		return ec.fieldContext_CryptoEntry_coin(ctx, field)
+	case "accountId":
+		return ec.fieldContext_CryptoEntry_accountId(ctx, field)
+	case "side":
+		return ec.fieldContext_CryptoEntry_side(ctx, field)
+	case "quantity":
+		return ec.fieldContext_CryptoEntry_quantity(ctx, field)
+	case "amount":
+		return ec.fieldContext_CryptoEntry_amount(ctx, field)
+	case "totalUsd":
+		return ec.fieldContext_CryptoEntry_totalUsd(ctx, field)
+	case "alreadyOwned":
+		return ec.fieldContext_CryptoEntry_alreadyOwned(ctx, field)
+	case "date":
+		return ec.fieldContext_CryptoEntry_date(ctx, field)
+	case "note":
+		return ec.fieldContext_CryptoEntry_note(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CryptoEntry", field.Name)
+}
+
+func (ec *executionContext) childFields_CryptoHolding(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "coin":
+		return ec.fieldContext_CryptoHolding_coin(ctx, field)
+	case "accountId":
+		return ec.fieldContext_CryptoHolding_accountId(ctx, field)
+	case "quantity":
+		return ec.fieldContext_CryptoHolding_quantity(ctx, field)
+	case "invested":
+		return ec.fieldContext_CryptoHolding_invested(ctx, field)
+	case "realized":
+		return ec.fieldContext_CryptoHolding_realized(ctx, field)
+	case "value":
+		return ec.fieldContext_CryptoHolding_value(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CryptoHolding", field.Name)
+}
+
+func (ec *executionContext) childFields_CryptoPortfolio(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "byCoin":
+		return ec.fieldContext_CryptoPortfolio_byCoin(ctx, field)
+	case "byAccount":
+		return ec.fieldContext_CryptoPortfolio_byAccount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CryptoPortfolio", field.Name)
 }
 
 func (ec *executionContext) childFields_Dashboard(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -2717,6 +3050,20 @@ func (ec *executionContext) field_Mutation_addAssetValuation_args(ctx context.Co
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_addCryptoEntry_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.CryptoEntryInput, error) {
+			return ec.unmarshalNCryptoEntryInput2githubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoEntryInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_addGoalContribution_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -2945,6 +3292,20 @@ func (ec *executionContext) field_Mutation_deleteCategory_args(ctx context.Conte
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_deleteCryptoEntry_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_deleteGoal_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -3012,6 +3373,28 @@ func (ec *executionContext) field_Mutation_postRecurringTransaction_args(ctx con
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setCryptoPrice_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "coinId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["coinId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "priceUsd",
+		func(ctx context.Context, v any) (float64, error) {
+			return ec.unmarshalNFloat2float64(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["priceUsd"] = arg1
 	return args, nil
 }
 
@@ -3095,6 +3478,28 @@ func (ec *executionContext) field_Mutation_updateCategory_args(ctx context.Conte
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (model.UpdateCategoryInput, error) {
 			return ec.unmarshalNUpdateCategoryInput2githubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐUpdateCategoryInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updateCryptoEntry_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.CryptoEntryInput, error) {
+			return ec.unmarshalNCryptoEntryInput2githubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoEntryInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -5289,6 +5694,571 @@ func (ec *executionContext) fieldContext_CategorySpending_months(_ context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _CryptoCoin_id(ctx context.Context, field graphql.CollectedField, obj *model.CryptoCoin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoCoin_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoCoin_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoCoin", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoCoin_symbol(ctx context.Context, field graphql.CollectedField, obj *model.CryptoCoin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoCoin_symbol(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Symbol, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoCoin_symbol(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoCoin", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoCoin_coingeckoId(ctx context.Context, field graphql.CollectedField, obj *model.CryptoCoin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoCoin_coingeckoId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CoingeckoID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoCoin_coingeckoId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoCoin", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoCoin_priceUsd(ctx context.Context, field graphql.CollectedField, obj *model.CryptoCoin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoCoin_priceUsd(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PriceUsd, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoCoin_priceUsd(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoCoin", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoCoin_priceAt(ctx context.Context, field graphql.CollectedField, obj *model.CryptoCoin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoCoin_priceAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PriceAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoCoin_priceAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoCoin", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoEntry_id(ctx context.Context, field graphql.CollectedField, obj *model.CryptoEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoEntry_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoEntry_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoEntry", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoEntry_coin(ctx context.Context, field graphql.CollectedField, obj *model.CryptoEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoEntry_coin(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Coin, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.CryptoCoin) graphql.Marshaler {
+			return ec.marshalNCryptoCoin2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoCoin(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoEntry_coin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CryptoEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CryptoCoin(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CryptoEntry_accountId(ctx context.Context, field graphql.CollectedField, obj *model.CryptoEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoEntry_accountId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AccountID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoEntry_accountId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoEntry", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoEntry_side(ctx context.Context, field graphql.CollectedField, obj *model.CryptoEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoEntry_side(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Side, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.CryptoSide) graphql.Marshaler {
+			return ec.marshalNCryptoSide2githubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoSide(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoEntry_side(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoEntry", field, false, false, errors.New("field of type CryptoSide does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoEntry_quantity(ctx context.Context, field graphql.CollectedField, obj *model.CryptoEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoEntry_quantity(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Quantity, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoEntry_quantity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoEntry", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoEntry_amount(ctx context.Context, field graphql.CollectedField, obj *model.CryptoEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoEntry_amount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Amount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoEntry_amount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoEntry", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoEntry_totalUsd(ctx context.Context, field graphql.CollectedField, obj *model.CryptoEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoEntry_totalUsd(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalUsd, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoEntry_totalUsd(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoEntry", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoEntry_alreadyOwned(ctx context.Context, field graphql.CollectedField, obj *model.CryptoEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoEntry_alreadyOwned(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AlreadyOwned, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoEntry_alreadyOwned(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoEntry", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoEntry_date(ctx context.Context, field graphql.CollectedField, obj *model.CryptoEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoEntry_date(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Date, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoEntry_date(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoEntry", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoEntry_note(ctx context.Context, field graphql.CollectedField, obj *model.CryptoEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoEntry_note(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Note, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoEntry_note(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoEntry", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoHolding_coin(ctx context.Context, field graphql.CollectedField, obj *model.CryptoHolding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoHolding_coin(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Coin, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.CryptoCoin) graphql.Marshaler {
+			return ec.marshalOCryptoCoin2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoCoin(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoHolding_coin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CryptoHolding",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CryptoCoin(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CryptoHolding_accountId(ctx context.Context, field graphql.CollectedField, obj *model.CryptoHolding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoHolding_accountId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AccountID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoHolding_accountId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoHolding", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoHolding_quantity(ctx context.Context, field graphql.CollectedField, obj *model.CryptoHolding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoHolding_quantity(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Quantity, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoHolding_quantity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoHolding", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoHolding_invested(ctx context.Context, field graphql.CollectedField, obj *model.CryptoHolding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoHolding_invested(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Invested, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoHolding_invested(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoHolding", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoHolding_realized(ctx context.Context, field graphql.CollectedField, obj *model.CryptoHolding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoHolding_realized(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Realized, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoHolding_realized(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoHolding", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoHolding_value(ctx context.Context, field graphql.CollectedField, obj *model.CryptoHolding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoHolding_value(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Value, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoHolding_value(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CryptoHolding", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _CryptoPortfolio_byCoin(ctx context.Context, field graphql.CollectedField, obj *model.CryptoPortfolio) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoPortfolio_byCoin(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ByCoin, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.CryptoHolding) graphql.Marshaler {
+			return ec.marshalNCryptoHolding2ᚕᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoHoldingᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoPortfolio_byCoin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CryptoPortfolio",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CryptoHolding(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CryptoPortfolio_byAccount(ctx context.Context, field graphql.CollectedField, obj *model.CryptoPortfolio) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CryptoPortfolio_byAccount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ByAccount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.CryptoHolding) graphql.Marshaler {
+			return ec.marshalNCryptoHolding2ᚕᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoHoldingᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CryptoPortfolio_byAccount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CryptoPortfolio",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CryptoHolding(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Dashboard_year(ctx context.Context, field graphql.CollectedField, obj *model.Dashboard) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -6498,6 +7468,205 @@ func (ec *executionContext) fieldContext_Mutation_deleteCategory(ctx context.Con
 		return fc, err
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_addCryptoEntry(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_addCryptoEntry(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AddCryptoEntry(ctx, fc.Args["input"].(model.CryptoEntryInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.CryptoEntry) graphql.Marshaler {
+			return ec.marshalNCryptoEntry2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoEntry(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_addCryptoEntry(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CryptoEntry(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_addCryptoEntry_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateCryptoEntry(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateCryptoEntry(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateCryptoEntry(ctx, fc.Args["id"].(string), fc.Args["input"].(model.CryptoEntryInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.CryptoEntry) graphql.Marshaler {
+			return ec.marshalNCryptoEntry2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoEntry(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateCryptoEntry(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CryptoEntry(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateCryptoEntry_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteCryptoEntry(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteCryptoEntry(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteCryptoEntry(ctx, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteCryptoEntry(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteCryptoEntry_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setCryptoPrice(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setCryptoPrice(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetCryptoPrice(ctx, fc.Args["coinId"].(string), fc.Args["priceUsd"].(float64))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.CryptoCoin) graphql.Marshaler {
+			return ec.marshalNCryptoCoin2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoCoin(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setCryptoPrice(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CryptoCoin(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setCryptoPrice_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_refreshCryptoPrices(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_refreshCryptoPrices(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Mutation().RefreshCryptoPrices(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_refreshCryptoPrices(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mutation", field, true, true, errors.New("field of type Boolean does not have child fields"))
 }
 
 func (ec *executionContext) _Mutation_refreshFxRates(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
@@ -7897,6 +9066,102 @@ func (ec *executionContext) fieldContext_Query_categories(ctx context.Context, f
 	if fc.Args, err = ec.field_Query_categories_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_cryptoEntries(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_cryptoEntries(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().CryptoEntries(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.CryptoEntry) graphql.Marshaler {
+			return ec.marshalNCryptoEntry2ᚕᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoEntryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_cryptoEntries(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CryptoEntry(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_cryptoCoins(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_cryptoCoins(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().CryptoCoins(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.CryptoCoin) graphql.Marshaler {
+			return ec.marshalNCryptoCoin2ᚕᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoCoinᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_cryptoCoins(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CryptoCoin(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_cryptoPortfolio(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_cryptoPortfolio(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().CryptoPortfolio(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.CryptoPortfolio) graphql.Marshaler {
+			return ec.marshalNCryptoPortfolio2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoPortfolio(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_cryptoPortfolio(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CryptoPortfolio(ctx, field)
+		},
 	}
 	return fc, nil
 }
@@ -11220,6 +12485,92 @@ func (ec *executionContext) unmarshalInputCreateTransactionInput(ctx context.Con
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputCryptoEntryInput(ctx context.Context, obj any) (model.CryptoEntryInput, error) {
+	var it model.CryptoEntryInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"symbol", "coingeckoId", "accountId", "side", "quantity", "amount", "alreadyOwned", "date", "note"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "symbol":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("symbol"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Symbol = data
+		case "coingeckoId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("coingeckoId"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CoingeckoID = data
+		case "accountId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("accountId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AccountID = data
+		case "side":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("side"))
+			data, err := ec.unmarshalNCryptoSide2githubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoSide(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Side = data
+		case "quantity":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("quantity"))
+			data, err := ec.unmarshalNFloat2float64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Quantity = data
+		case "amount":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("amount"))
+			data, err := ec.unmarshalNInt2int32(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Amount = data
+		case "alreadyOwned":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("alreadyOwned"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AlreadyOwned = data
+		case "date":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("date"))
+			data, err := ec.unmarshalNTime2timeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Date = data
+		case "note":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("note"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Note = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputTransactionSplitInput(ctx context.Context, obj any) (model.TransactionSplitInput, error) {
 	var it model.TransactionSplitInput
 	if obj == nil {
@@ -12696,6 +14047,253 @@ func (ec *executionContext) _CategorySpending(ctx context.Context, sel ast.Selec
 	return out
 }
 
+var cryptoCoinImplementors = []string{"CryptoCoin"}
+
+func (ec *executionContext) _CryptoCoin(ctx context.Context, sel ast.SelectionSet, obj *model.CryptoCoin) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, cryptoCoinImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CryptoCoin")
+		case "id":
+			out.Values[i] = ec._CryptoCoin_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "symbol":
+			out.Values[i] = ec._CryptoCoin_symbol(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "coingeckoId":
+			out.Values[i] = ec._CryptoCoin_coingeckoId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "priceUsd":
+			out.Values[i] = ec._CryptoCoin_priceUsd(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "priceAt":
+			out.Values[i] = ec._CryptoCoin_priceAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var cryptoEntryImplementors = []string{"CryptoEntry"}
+
+func (ec *executionContext) _CryptoEntry(ctx context.Context, sel ast.SelectionSet, obj *model.CryptoEntry) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, cryptoEntryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CryptoEntry")
+		case "id":
+			out.Values[i] = ec._CryptoEntry_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "coin":
+			out.Values[i] = ec._CryptoEntry_coin(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "accountId":
+			out.Values[i] = ec._CryptoEntry_accountId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "side":
+			out.Values[i] = ec._CryptoEntry_side(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "quantity":
+			out.Values[i] = ec._CryptoEntry_quantity(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "amount":
+			out.Values[i] = ec._CryptoEntry_amount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalUsd":
+			out.Values[i] = ec._CryptoEntry_totalUsd(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "alreadyOwned":
+			out.Values[i] = ec._CryptoEntry_alreadyOwned(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "date":
+			out.Values[i] = ec._CryptoEntry_date(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "note":
+			out.Values[i] = ec._CryptoEntry_note(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var cryptoHoldingImplementors = []string{"CryptoHolding"}
+
+func (ec *executionContext) _CryptoHolding(ctx context.Context, sel ast.SelectionSet, obj *model.CryptoHolding) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, cryptoHoldingImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CryptoHolding")
+		case "coin":
+			out.Values[i] = ec._CryptoHolding_coin(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "accountId":
+			out.Values[i] = ec._CryptoHolding_accountId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "quantity":
+			out.Values[i] = ec._CryptoHolding_quantity(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "invested":
+			out.Values[i] = ec._CryptoHolding_invested(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "realized":
+			out.Values[i] = ec._CryptoHolding_realized(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "value":
+			out.Values[i] = ec._CryptoHolding_value(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var cryptoPortfolioImplementors = []string{"CryptoPortfolio"}
+
+func (ec *executionContext) _CryptoPortfolio(ctx context.Context, sel ast.SelectionSet, obj *model.CryptoPortfolio) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, cryptoPortfolioImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CryptoPortfolio")
+		case "byCoin":
+			out.Values[i] = ec._CryptoPortfolio_byCoin(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "byAccount":
+			out.Values[i] = ec._CryptoPortfolio_byAccount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var dashboardImplementors = []string{"Dashboard"}
 
 func (ec *executionContext) _Dashboard(ctx context.Context, sel ast.SelectionSet, obj *model.Dashboard) graphql.Marshaler {
@@ -13136,6 +14734,41 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "deleteCategory":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_deleteCategory(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "addCryptoEntry":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_addCryptoEntry(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateCryptoEntry":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateCryptoEntry(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteCryptoEntry":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteCryptoEntry(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setCryptoPrice":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setCryptoPrice(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "refreshCryptoPrices":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_refreshCryptoPrices(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -13648,6 +15281,72 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_categories(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "cryptoEntries":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_cryptoEntries(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "cryptoCoins":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_cryptoCoins(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "cryptoPortfolio":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_cryptoPortfolio(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -15257,6 +16956,109 @@ func (ec *executionContext) unmarshalNCreateTransactionInput2ᚖgithubᚗcomᚋd
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNCryptoCoin2ᚕᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoCoinᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.CryptoCoin) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNCryptoCoin2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoCoin(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNCryptoCoin2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoCoin(ctx context.Context, sel ast.SelectionSet, v *model.CryptoCoin) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._CryptoCoin(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNCryptoEntry2ᚕᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoEntryᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.CryptoEntry) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNCryptoEntry2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoEntry(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNCryptoEntry2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoEntry(ctx context.Context, sel ast.SelectionSet, v *model.CryptoEntry) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._CryptoEntry(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNCryptoEntryInput2githubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoEntryInput(ctx context.Context, v any) (model.CryptoEntryInput, error) {
+	res, err := ec.unmarshalInputCryptoEntryInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNCryptoHolding2ᚕᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoHoldingᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.CryptoHolding) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNCryptoHolding2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoHolding(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNCryptoHolding2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoHolding(ctx context.Context, sel ast.SelectionSet, v *model.CryptoHolding) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._CryptoHolding(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNCryptoPortfolio2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoPortfolio(ctx context.Context, sel ast.SelectionSet, v *model.CryptoPortfolio) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._CryptoPortfolio(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNCryptoSide2githubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoSide(ctx context.Context, v any) (model.CryptoSide, error) {
+	var res model.CryptoSide
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNCryptoSide2githubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoSide(ctx context.Context, sel ast.SelectionSet, v model.CryptoSide) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNCurrency2githubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCurrency(ctx context.Context, v any) (model.Currency, error) {
 	var res model.Currency
 	err := res.UnmarshalGQL(v)
@@ -16112,6 +17914,13 @@ func (ec *executionContext) marshalOCategoryKind2ᚖgithubᚗcomᚋdimakohanskyi
 		return graphql.Null
 	}
 	return v
+}
+
+func (ec *executionContext) marshalOCryptoCoin2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCryptoCoin(ctx context.Context, sel ast.SelectionSet, v *model.CryptoCoin) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._CryptoCoin(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOCurrency2ᚖgithubᚗcomᚋdimakohanskyiᚋfinancistᚋinternalᚋgraphᚋmodelᚐCurrency(ctx context.Context, v any) (*model.Currency, error) {

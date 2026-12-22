@@ -40,10 +40,25 @@ type ReportService struct {
 	assets     AssetLister
 	settings   SettingsGetter
 	budgets    *BudgetService
+
+	crypto CryptoHoldings // nil: net worth has no crypto
+	rates  RatesSource
+}
+
+// CryptoHoldings is what net worth needs of the crypto tracker.
+type CryptoHoldings interface {
+	Entries(ctx context.Context) ([]model.CryptoEntry, error)
+	Coins(ctx context.Context) ([]model.CryptoCoin, error)
+}
+
+// WithCrypto counts crypto, and the cash it moved, in net worth.
+func (s *ReportService) WithCrypto(c CryptoHoldings, r RatesSource) *ReportService {
+	s.crypto, s.rates = c, r
+	return s
 }
 
 func NewReportService(txs LedgerSource, accounts AccountLister, categories CategoryLister, assets AssetLister, settings SettingsGetter, budgets *BudgetService) *ReportService {
-	return &ReportService{txs, accounts, categories, assets, settings, budgets}
+	return &ReportService{txs: txs, accounts: accounts, categories: categories, assets: assets, settings: settings, budgets: budgets}
 }
 
 // chartSlices is how many categories the dashboard shows before folding the rest into one.
@@ -316,6 +331,10 @@ func (s *ReportService) NetWorth(ctx context.Context, rangeName string) (model.N
 			}
 		}
 	}
+	cryptoEvents, cryptoNow, err := s.cryptoWorth(ctx, cash, delta)
+	if err != nil {
+		return nw, err
+	}
 	cashEvents := runningTotals(delta)
 
 	// after each valuation day: the sum of every asset's latest value so far
@@ -340,16 +359,19 @@ func (s *ReportService) NetWorth(ctx context.Context, rangeName string) (model.N
 	if days, ok := NetWorthRanges[rangeName]; ok {
 		start = today.AddDate(0, 0, -(days - 1))
 	} else {
-		for _, e := range append(append([]model.DatedAmount{}, cashEvents...), assetEvents...) {
+		for _, e := range slices.Concat(cashEvents, assetEvents, cryptoEvents) {
 			if e.Date.Before(start) {
 				start = e.Date
 			}
 		}
 	}
 	cashSeries, assetSeries := daily(cashEvents, start, today), daily(assetEvents, start, today)
+	cryptoSeries := daily(cryptoEvents, start, today)
+	// history is at cost, as no past prices are kept; only today is at market price
+	cryptoSeries[len(cryptoSeries)-1].Amount = cryptoNow
 	nw.Series = make([]model.DatedAmount, len(cashSeries))
 	for i := range cashSeries {
-		nw.Series[i] = model.DatedAmount{Date: cashSeries[i].Date, Amount: cashSeries[i].Amount + assetSeries[i].Amount}
+		nw.Series[i] = model.DatedAmount{Date: cashSeries[i].Date, Amount: cashSeries[i].Amount + assetSeries[i].Amount + cryptoSeries[i].Amount}
 	}
 	nw.Current = nw.Series[len(nw.Series)-1].Amount
 	opening := nw.Series[0].Amount
@@ -369,6 +391,8 @@ func (s *ReportService) NetWorth(ctx context.Context, rangeName string) (model.N
 		byClass[a.AssetClass] += a.CurrentValue
 		total += a.CurrentValue
 	}
+	byClass["investments"] += cryptoNow
+	total += cryptoNow
 	for _, part := range netWorthParts {
 		nw.Breakdown = append(nw.Breakdown, model.NetWorthPart{Key: part.key, Name: part.name, Amount: byClass[part.key], Percent: model.Percent(byClass[part.key], total)})
 	}
@@ -400,6 +424,9 @@ func (s *ReportService) NetWorth(ctx context.Context, rangeName string) (model.N
 			tiers[a.RiskLevel].Items = append(tiers[a.RiskLevel].Items, model.NetWorthPart{Key: fmt.Sprintf("asset:%d", a.ID), Name: a.Name, Amount: a.CurrentValue})
 		}
 	}
+	if cryptoNow != 0 {
+		tiers[model.RiskHigh].Items = append(tiers[model.RiskHigh].Items, model.NetWorthPart{Key: "crypto", Name: "Crypto", Amount: cryptoNow})
+	}
 	var capital int64
 	for _, tier := range tiers {
 		for _, it := range tier.Items {
@@ -417,6 +444,108 @@ func (s *ReportService) NetWorth(ctx context.Context, rangeName string) (model.N
 		nw.RiskLevels = append(nw.RiskLevels, *tier)
 	}
 	return nw, nil
+}
+
+// cryptoWorth adds the cash crypto entries moved to delta, and returns the holdings'
+// cost after each entry day and their worth today (at cost while a coin has no price).
+// Amounts are USD when the request asks for it, else the primary currency.
+// ponytail: replays all entries per entry, O(n²); keep a running position if it gets slow.
+func (s *ReportService) cryptoWorth(ctx context.Context, cash map[int64]bool, delta map[time.Time]int64) ([]model.DatedAmount, int64, error) {
+	if s.crypto == nil {
+		return nil, 0, nil
+	}
+	entries, err := s.crypto.Entries(ctx) // oldest first
+	if err != nil || len(entries) == 0 {
+		return nil, 0, err
+	}
+	coins, err := s.crypto.Coins(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	rates, err := s.rates.Rates(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	currency := model.BaseCurrency
+	if !wantsUSD(ctx) {
+		st, err := s.settings.Get(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+		currency = st.Currency
+	}
+	money := func(usd float64, at time.Time) int64 {
+		return rates.Convert(int64(math.Round(usd*100)), model.BaseCurrency, currency, at)
+	}
+	price := map[int64]*float64{}
+	for _, c := range coins {
+		price[c.ID] = c.PriceUSD
+	}
+
+	var events []model.DatedAmount
+	var positions map[cryptoKey]*model.CryptoPosition
+	for i, e := range entries {
+		day := model.Day(e.EntryDate)
+		if !e.AlreadyOwned && cash[e.AccountID] {
+			moved := e.Amount
+			if wantsUSD(ctx) {
+				moved = int64(math.Round(e.TotalUSD * 100))
+			}
+			if e.Side == model.CryptoBuy {
+				moved = -moved
+			}
+			delta[day] += moved
+		}
+		if positions, err = cryptoPositions(entries[:i+1]); err != nil {
+			return nil, 0, err
+		}
+		var cost float64
+		for _, p := range positions {
+			cost += p.Invested
+		}
+		event := model.DatedAmount{Date: day, Amount: money(cost, day)}
+		if n := len(events); n > 0 && events[n-1].Date.Equal(day) {
+			events[n-1] = event
+		} else {
+			events = append(events, event)
+		}
+	}
+	var worth float64
+	for k, p := range positions {
+		if usd := price[k.coin]; usd != nil {
+			worth += p.Quantity * *usd
+		} else {
+			worth += p.Invested
+		}
+	}
+	return events, money(worth, model.Day(time.Now())), nil
+}
+
+// cryptoMoves is the cash crypto entries moved, shaped as transactions for balance
+// checks only: they are never income or spending.
+func (s *ReportService) cryptoMoves(ctx context.Context) ([]model.Transaction, error) {
+	if s.crypto == nil {
+		return nil, nil
+	}
+	entries, err := s.crypto.Entries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []model.Transaction
+	for _, e := range entries {
+		if e.AlreadyOwned {
+			continue
+		}
+		t := model.Transaction{AccountID: e.AccountID, Type: model.TransactionExpense, Amount: e.Amount, Date: e.EntryDate}
+		if wantsUSD(ctx) {
+			t.Amount = int64(math.Round(e.TotalUSD * 100))
+		}
+		if e.Side == model.CryptoSell {
+			t.Type = model.TransactionIncome
+		}
+		out = append(out, t)
+	}
+	return out, nil
 }
 
 // maxLookbackMonths caps how far back a streak is counted.
@@ -489,7 +618,13 @@ func (s *ReportService) Alerts(ctx context.Context) ([]model.Notice, error) {
 	if err != nil {
 		return nil, err
 	}
-	if idle := idleCashAccounts(accounts, ledger, st); idle > 0 {
+	moves, err := s.cryptoMoves(ctx)
+	if err != nil {
+		return nil, err
+	}
+	withCrypto := slices.Concat(ledger, moves)
+	slices.SortStableFunc(withCrypto, func(a, b model.Transaction) int { return a.Date.Compare(b.Date) })
+	if idle := idleCashAccounts(accounts, withCrypto, st); idle > 0 {
 		warn("idle_cash", map[string]any{"count": idle, "days": st.IdleCashThresholdDays})
 	}
 	return alerts, nil

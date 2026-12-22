@@ -27,6 +27,7 @@ func New(gormDB *gorm.DB) *http.ServeMux {
 	settingsRepo := repository.NewSettingsRepo(gormDB)
 	fx := service.NewFxService(repository.NewFxRepo(gormDB), txRepo)
 	txService.WithRates(fx)
+	crypto := service.NewCryptoService(repository.NewCryptoRepo(gormDB), accountRepo, fx)
 	budgetService := service.NewBudgetService(repository.NewBudgetRepo(gormDB), categoryRepo, fx.Wrap(txRepo))
 
 	srv := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: &graph.Resolver{
@@ -39,7 +40,8 @@ func New(gormDB *gorm.DB) *http.ServeMux {
 		GoalRepo:     repository.NewGoalRepo(gormDB),
 		AssetRepo:    assetRepo,
 		SettingsRepo: settingsRepo,
-		Reports:      service.NewReportService(fx.Wrap(txRepo), accountRepo, categoryRepo, assetRepo, settingsRepo, budgetService),
+		Crypto:       crypto,
+		Reports:      service.NewReportService(fx.Wrap(txRepo), accountRepo, categoryRepo, assetRepo, settingsRepo, budgetService).WithCrypto(crypto, fx),
 		Fx:           fx,
 	}}))
 	srv.AddTransport(transport.Options{})

@@ -91,7 +91,8 @@ func (r *AccountRepo) Archive(ctx context.Context, id int64) error {
 }
 
 // Balance sums the account's transactions: income adds, expense subtracts,
-// a transfer moves money from account_id to to_account_id.
+// a transfer moves money from account_id to to_account_id. Crypto buys subtract
+// and sells add, without being expenses or income.
 func (r *AccountRepo) Balance(ctx context.Context, id int64) (int64, error) {
 	var balance int64
 	err := r.db.WithContext(ctx).Raw(`
@@ -99,7 +100,9 @@ func (r *AccountRepo) Balance(ctx context.Context, id int64) (int64, error) {
 			WHEN account_id <> ? THEN amount
 			WHEN type = 'income' THEN amount
 			ELSE -amount END), 0)
-		FROM transactions WHERE account_id = ? OR to_account_id = ?`, id, id, id).Scan(&balance).Error
+			+ (SELECT COALESCE(SUM(CASE side WHEN 'sell' THEN amount ELSE -amount END), 0)
+				FROM crypto_entries WHERE account_id = ? AND NOT already_owned)
+		FROM transactions WHERE account_id = ? OR to_account_id = ?`, id, id, id, id).Scan(&balance).Error
 	return balance, err
 }
 

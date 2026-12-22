@@ -18,6 +18,10 @@ func TestBackupRoundTrip(t *testing.T) {
 	if err := NewTransactionRepo(src).Create(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
+	coin, _ := NewCryptoRepo(src).UpsertCoin(ctx, "BTC", "bitcoin")
+	if err := NewCryptoRepo(src).CreateEntry(ctx, &model.CryptoEntry{CoinID: coin, AccountID: 1, Side: model.CryptoBuy, Quantity: 1, Amount: 100, EntryDate: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
 	b, err := NewBackupRepo(src).Export(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -35,6 +39,10 @@ func TestBackupRoundTrip(t *testing.T) {
 	got, err := NewTransactionRepo(dst).GetByID(ctx, tx.ID)
 	if err != nil || len(got.Tags) != 1 || *got.CategoryID != groceries {
 		t.Fatalf("got %+v, err %v", got, err)
+	}
+
+	if entries, err := NewCryptoRepo(dst).ListEntries(ctx); err != nil || len(entries) != 1 {
+		t.Fatalf("crypto entries %+v, err %v", entries, err)
 	}
 
 	restored.Transactions[0].AccountID = 99 // unknown account: nothing may change

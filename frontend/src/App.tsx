@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Route, Routes } from "react-router-dom";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
+import { useRefreshCryptoPrices } from "@/hooks/useCrypto";
 import { useLocalStorageState } from "@/hooks/useLocalStorageState";
 import { useAppSettings } from "@/hooks/useSettings";
 import { setCurrency } from "@/lib/i18n";
@@ -10,6 +11,7 @@ import { AdvicePage } from "@/pages/AdvicePage";
 import { BudgetPage } from "@/pages/BudgetPage";
 import { CashFlowPage } from "@/pages/CashFlowPage";
 import { CategoriesPage } from "@/pages/CategoriesPage";
+import { CryptoPage } from "@/pages/CryptoPage";
 import { CsvImportPage } from "@/pages/CsvImportPage";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { GoalsPage } from "@/pages/GoalsPage";
@@ -32,6 +34,12 @@ export default function App() {
     if (settings) setCurrency(settings.currency);
   }, [settings]);
 
+  // Crypto prices update once per app launch, never on a timer. Offline, the last ones stay.
+  const { mutate: refreshCryptoPrices } = useRefreshCryptoPrices();
+  useEffect(() => {
+    refreshCryptoPrices();
+  }, [refreshCryptoPrices]);
+
   return (
     <div className="dusk flex min-h-screen bg-surface-0 text-text-primary">
       <Sidebar
@@ -52,6 +60,7 @@ export default function App() {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/net-worth" element={<NetWorthPage />} />
             <Route path="/roi" element={<RoiPage />} />
+            <Route path="/crypto" element={<CryptoPage />} />
             <Route path="/accounts" element={<AccountsPage />} />
             <Route path="/categories" element={<CategoriesPage />} />
             <Route path="/cash-flow" element={<CashFlowPage />} />

@@ -207,6 +207,66 @@ type CreateTransactionInput struct {
 	Splits []*TransactionSplitInput `json:"splits,omitempty"`
 }
 
+// A tracked coin, created by the first entry with its symbol. All money is USD
+type CryptoCoin struct {
+	ID     string `json:"id"`
+	Symbol string `json:"symbol"`
+	// Empty: the price is only set by hand
+	CoingeckoID string     `json:"coingeckoId"`
+	PriceUsd    *float64   `json:"priceUsd,omitempty"`
+	PriceAt     *time.Time `json:"priceAt,omitempty"`
+}
+
+type CryptoEntry struct {
+	ID        string      `json:"id"`
+	Coin      *CryptoCoin `json:"coin"`
+	AccountID string      `json:"accountId"`
+	Side      CryptoSide  `json:"side"`
+	Quantity  float64     `json:"quantity"`
+	// Paid for a buy, received for a sell, fees included; cents of the account's currency
+	Amount int32 `json:"amount"`
+	// amount in USD at the entry date
+	TotalUsd float64 `json:"totalUsd"`
+	// Held before tracking: the account balance is left alone
+	AlreadyOwned bool      `json:"alreadyOwned"`
+	Date         time.Time `json:"date"`
+	Note         string    `json:"note"`
+}
+
+type CryptoEntryInput struct {
+	// Found or created by symbol
+	Symbol string `json:"symbol"`
+	// Stored on the coin when given, for price refresh; empty clears it
+	CoingeckoID *string    `json:"coingeckoId,omitempty"`
+	AccountID   string     `json:"accountId"`
+	Side        CryptoSide `json:"side"`
+	Quantity    float64    `json:"quantity"`
+	// Cents of the account's currency
+	Amount       int32     `json:"amount"`
+	AlreadyOwned *bool     `json:"alreadyOwned,omitempty"`
+	Date         time.Time `json:"date"`
+	Note         *string   `json:"note,omitempty"`
+}
+
+// A position at average cost. value is null while a held coin has no price
+type CryptoHolding struct {
+	// Set on holdings by coin
+	Coin *CryptoCoin `json:"coin,omitempty"`
+	// Set on holdings by account
+	AccountID *string `json:"accountId,omitempty"`
+	Quantity  float64 `json:"quantity"`
+	// Cost of what is still held
+	Invested float64 `json:"invested"`
+	// Profit locked in by sells
+	Realized float64  `json:"realized"`
+	Value    *float64 `json:"value,omitempty"`
+}
+
+type CryptoPortfolio struct {
+	ByCoin    []*CryptoHolding `json:"byCoin"`
+	ByAccount []*CryptoHolding `json:"byAccount"`
+}
+
 // One month at a glance. Transfers between your accounts aren't income or spending
 type Dashboard struct {
 	Year           int32 `json:"year"`
@@ -710,6 +770,61 @@ func (e *CategoryKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e CategoryKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type CryptoSide string
+
+const (
+	CryptoSideBuy  CryptoSide = "BUY"
+	CryptoSideSell CryptoSide = "SELL"
+)
+
+var AllCryptoSide = []CryptoSide{
+	CryptoSideBuy,
+	CryptoSideSell,
+}
+
+func (e CryptoSide) IsValid() bool {
+	switch e {
+	case CryptoSideBuy, CryptoSideSell:
+		return true
+	}
+	return false
+}
+
+func (e CryptoSide) String() string {
+	return string(e)
+}
+
+func (e *CryptoSide) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = CryptoSide(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid CryptoSide", str)
+	}
+	return nil
+}
+
+func (e CryptoSide) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *CryptoSide) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e CryptoSide) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

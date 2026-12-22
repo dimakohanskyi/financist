@@ -56,6 +56,12 @@ export function formatCryptoAmount(amount: number | string, currency: string = g
   return createCurrencyFormatter(currency, maximumFractionDigits).format(value);
 }
 
+/** Crypto quantities for tables: locale separators, up to 8 decimals. */
+export function formatQuantity(amount: number | string): string {
+  const value = typeof amount === "string" ? Number(amount) : amount;
+  return value.toLocaleString(getIntlLocale(), { maximumFractionDigits: 8 });
+}
+
 export function formatSignedCurrency(amount: number | string, currency: string = getCurrency()): string {
   const value = typeof amount === "string" ? Number(amount) : amount;
   const sign = value > 0 ? "+" : "";
