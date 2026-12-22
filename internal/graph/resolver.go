@@ -27,6 +27,7 @@ type Resolver struct {
 	SettingsRepo *repository.SettingsRepo
 	Reports      *service.ReportService
 	Fx           *service.FxService
+	Crypto       *service.CryptoService
 }
 
 // category loads a category for a nested field. ponytail: one query per

@@ -1,0 +1,80 @@
+enum CryptoSide {
+  BUY
+  SELL
+}
+
+"A tracked coin, created by the first entry with its symbol. All money is USD"
+type CryptoCoin {
+  id: ID!
+  symbol: String!
+  "Empty: the price is only set by hand"
+  coingeckoId: String!
+  priceUsd: Float
+  priceAt: Time
+}
+
+type CryptoEntry {
+  id: ID!
+  coin: CryptoCoin!
+  accountId: ID!
+  side: CryptoSide!
+  quantity: Float!
+  "Paid for a buy, received for a sell, fees included; cents of the account's currency"
+  amount: Int!
+  "amount in USD at the entry date"
+  totalUsd: Float!
+  "Held before tracking: the account balance is left alone"
+  alreadyOwned: Boolean!
+  date: Time!
+  note: String!
+}
+
+"A position at average cost. value is null while a held coin has no price"
+type CryptoHolding {
+  "Set on holdings by coin"
+  coin: CryptoCoin
+  "Set on holdings by account"
+  accountId: ID
+  quantity: Float!
+  "Cost of what is still held"
+  invested: Float!
+  "Profit locked in by sells"
+  realized: Float!
+  value: Float
+}
+
+type CryptoPortfolio {
+  byCoin: [CryptoHolding!]!
+  byAccount: [CryptoHolding!]!
+}
+
+input CryptoEntryInput {
+  "Found or created by symbol"
+  symbol: String!
+  "Stored on the coin when given, for price refresh; empty clears it"
+  coingeckoId: String
+  accountId: ID!
+  side: CryptoSide!
+  quantity: Float!
+  "Cents of the account's currency"
+  amount: Int!
+  alreadyOwned: Boolean
+  date: Time!
+  note: String
+}
+
+extend type Query {
+  "Newest first"
+  cryptoEntries: [CryptoEntry!]!
+  cryptoCoins: [CryptoCoin!]!
+  cryptoPortfolio: CryptoPortfolio!
+}
+
+extend type Mutation {
+  addCryptoEntry(input: CryptoEntryInput!): CryptoEntry!
+  updateCryptoEntry(id: ID!, input: CryptoEntryInput!): CryptoEntry!
+  deleteCryptoEntry(id: ID!): Boolean!
+  setCryptoPrice(coinId: ID!, priceUsd: Float!): CryptoCoin!
+  "One CoinGecko request for every coin with a coingeckoId"
+  refreshCryptoPrices: Boolean!
+}

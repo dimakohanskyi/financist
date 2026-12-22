@@ -120,10 +120,25 @@ func TestBalance(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	crypto := NewCryptoRepo(db)
+	coin, err := crypto.UpsertCoin(ctx, "ETH", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []*model.CryptoEntry{
+		{Side: model.CryptoBuy, Amount: 150},
+		{Side: model.CryptoSell, Amount: 50},
+		{Side: model.CryptoBuy, Amount: 900, AlreadyOwned: true}, // leaves the balance alone
+	} {
+		e.CoinID, e.AccountID, e.Quantity, e.EntryDate = coin, 1, 1, time.Now()
+		if err := crypto.CreateEntry(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
 	r := NewAccountRepo(db)
 	main, err1 := r.Balance(ctx, 1)
 	savings, err2 := r.Balance(ctx, 2)
-	if err1 != nil || err2 != nil || main != 500 || savings != 200 {
+	if err1 != nil || err2 != nil || main != 400 || savings != 200 {
 		t.Fatalf("got %d and %d, errs %v %v", main, savings, err1, err2)
 	}
 }

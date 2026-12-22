@@ -28,6 +28,12 @@ On Windows: `%AppData%\Financist\financist.db`.
 
 Back it up or move it by copying that file, or use Export / Import Backup in Settings.
 
+## Crypto
+
+The Crypto page records buys and sells against an account: the money paid leaves its balance, without
+counting as spending. Coins count towards net worth at their CoinGecko price (fetched once when the
+app opens, or typed by hand); past days show what they cost.
+
 ## Install (macOS)
 
 Requirements: [Go](https://go.dev/dl/), [Node.js](https://nodejs.org/) and [Wails v2](https://wails.io/docs/gettingstarted/installation) (`go install github.com/wailsapp/wails/v2/cmd/wails@latest`).

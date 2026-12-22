@@ -29,6 +29,8 @@ type Backup struct {
 	Assets            []assetRow
 	AssetValuations   []valuationRow
 	Settings          []settingsRow
+	CryptoCoins       []cryptoCoinRow
+	CryptoEntries     []cryptoEntryRow
 }
 
 type BackupRepo struct{ db *gorm.DB }
@@ -41,6 +43,7 @@ func (r *BackupRepo) Export(ctx context.Context) (*Backup, error) {
 	for _, dst := range []any{
 		&b.Accounts, &b.Categories, &b.Tags, &b.Transactions, &b.TransactionTags, &b.TransactionSplits,
 		&b.RecurringTxs, &b.Budgets, &b.Goals, &b.GoalContributions, &b.Assets, &b.AssetValuations, &b.Settings,
+		&b.CryptoCoins, &b.CryptoEntries,
 	} {
 		if err := db.Find(dst).Error; err != nil {
 			return nil, err
@@ -61,7 +64,7 @@ func (r *BackupRepo) Import(ctx context.Context, b *Backup) error {
 		}
 		// children first
 		for _, table := range []string{
-			"app_settings", "asset_valuations", "assets", "goal_contributions", "goals", "budgets",
+			"crypto_entries", "crypto_coins", "app_settings", "asset_valuations", "assets", "goal_contributions", "goals", "budgets",
 			"recurring_transactions", "transaction_splits", "transaction_tags", "transactions", "tags", "categories", "accounts",
 		} {
 			if err := tx.Exec("DELETE FROM " + table).Error; err != nil {
@@ -71,6 +74,7 @@ func (r *BackupRepo) Import(ctx context.Context, b *Backup) error {
 		for _, rows := range []any{
 			b.Accounts, b.Categories, b.Tags, b.Transactions, b.TransactionTags, b.TransactionSplits,
 			b.RecurringTxs, b.Budgets, b.Goals, b.GoalContributions, b.Assets, b.AssetValuations, b.Settings,
+			b.CryptoCoins, b.CryptoEntries,
 		} {
 			if err := insertAll(tx, rows); err != nil {
 				return err

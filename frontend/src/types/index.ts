@@ -446,3 +446,58 @@ export interface FxStatus {
   updated_at: string | null;
   rates: { quote: string; rate: number; date: string }[];
 }
+
+// Crypto tracker. All money is USD.
+export type CryptoSide = "BUY" | "SELL";
+
+export interface CryptoCoin {
+  id: number;
+  symbol: string;
+  /** Empty: the price is only set by hand. */
+  coingecko_id: string;
+  price_usd: number | null;
+  price_at: string | null;
+}
+
+export interface CryptoEntry {
+  id: number;
+  coin: CryptoCoin;
+  account_id: number;
+  side: CryptoSide;
+  quantity: number;
+  /** Paid for a buy, received for a sell, fees included; in the account's currency. */
+  amount: string;
+  /** amount in USD at the entry date. */
+  total_usd: number;
+  /** Held before tracking: the account balance is left alone. */
+  already_owned: boolean;
+  date: string;
+  note: string;
+}
+
+export interface CryptoEntryInput {
+  symbol: string;
+  coingecko_id: string;
+  account_id: number;
+  side: CryptoSide;
+  quantity: number;
+  amount: number;
+  already_owned: boolean;
+  date: string;
+  note: string;
+}
+
+/** A position at average cost; value is null while a held coin has no price. */
+export interface CryptoHolding {
+  coin: CryptoCoin | null;
+  account_id: number | null;
+  quantity: number;
+  invested: number;
+  realized: number;
+  value: number | null;
+}
+
+export interface CryptoPortfolio {
+  by_coin: CryptoHolding[];
+  by_account: CryptoHolding[];
+}
